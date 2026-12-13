@@ -134,7 +134,7 @@
    const local=localStorage.getItem(STORAGE),baseline=await readBaseline();
    if(binding?.userId!==id){
     const empty=['projects','people','transactions','contracts','daily','documents'].every(k=>Array.isArray(db[k])&&db[k].length===0);
-    const owner=localStorage.getItem(OWNER);
+    const owner=localStorage.getItem(OWNER)||volatileOwner;
     if(owner&&owner!==id&&!empty){status('اطلاعات محلی متعلق به حساب دیگری است؛ برای جایگزینی از «دریافت اطلاعات از حساب» استفاده کن.');return false}
     if(!row){
      if(empty){status('حساب هنوز اطلاعاتی ندارد؛ با اولین ثبت، اطلاعات به‌صورت خودکار در حساب ذخیره می‌شود.');return true}
@@ -197,7 +197,7 @@
    const guard=()=>{if(token!==epoch||localStorage.getItem(STORAGE)!==local||editing())throw Error('ویرایش در حال انجام است؛ اطلاعات محلی حفظ شد.')};
    guard();await PeymanyarBackup.restore({format:'peymanyar-portable',version:1,data:merged,files:[...files.values()]},false,guard);
    await writeBaseline(JSON.stringify(row.payload));
-   volatileBinding={userId:id,revision:Number(row.revision)};
+   volatileBinding={userId:id,revision:Number(row.revision)};volatileOwner=id;
    lastJSON=JSON.stringify(row.payload);
   }finally{busy=false}
   const saved=await push();
