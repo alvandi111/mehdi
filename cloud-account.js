@@ -112,6 +112,18 @@
   if(value&&typeof value==='object'){const out={};for(const k of Object.keys(value))out[k]=emptyMergeBase(value[k]);return out}
   return undefined;
  }
+ function completeLocalShape(local,remote){
+  if(Array.isArray(remote))return Array.isArray(local)?local:[];
+  if(remote&&typeof remote==='object'){
+   const out=local&&typeof local==='object'&&!Array.isArray(local)?{...local}:{};
+   for(const k of Object.keys(remote)){
+    if(!Object.prototype.hasOwnProperty.call(out,k))out[k]=emptyMergeBase(remote[k]);
+    else if(remote[k]&&typeof remote[k]==='object')out[k]=completeLocalShape(out[k],remote[k]);
+   }
+   return out;
+  }
+  return local;
+ }
  function editing(){return !!document.querySelector('.modal,.voice-fullscreen')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')}
  let checking=false;
  async function sync(){
@@ -156,7 +168,8 @@
  }
  async function mergeRemote(row,local,baseline,id,token){
   if(editing()){status('تغییرات دستگاه دیگر پس از بستن فرم دریافت می‌شود؛ فرم محفوظ است.');return false}
-  const mergeResult=window.PeymanyarMerge.mergeDetailed(JSON.parse(baseline),JSON.parse(local),row.payload);
+  const localData=completeLocalShape(JSON.parse(local),row.payload);
+  const mergeResult=window.PeymanyarMerge.mergeDetailed(JSON.parse(baseline),localData,row.payload);
   const merged=mergeResult.data;
   if(mergeResult.conflicts.length){
    if(!Array.isArray(merged.syncConflicts))merged.syncConflicts=[];
