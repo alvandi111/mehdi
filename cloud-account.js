@@ -196,7 +196,7 @@
    const latest=await remote(id);
    if(latest?.revision!==row.revision)throw Error('revision_conflict');
    const guard=()=>{if(token!==epoch||localStorage.getItem(STORAGE)!==local||editing())throw Error('ویرایش در حال انجام است؛ اطلاعات محلی حفظ شد.')};
-   guard();cloudOperationStage='بازگردانی امن ادغام در دستگاه';await PeymanyarBackup.restore({format:'peymanyar-portable',version:1,data:merged,files:[...files.values()]},false,guard);
+   guard();cloudOperationStage='بازگردانی امن ادغام در دستگاه';await PeymanyarBackup.restore({format:'peymanyar-portable',version:1,data:merged,files:[...files.values()]},false,guard,{preserveExistingFiles:true});
    cloudOperationStage='ثبت مبنای همگام‌سازی در IndexedDB';await writeBaseline(JSON.stringify(row.payload));
    volatileBinding={userId:id,revision:Number(row.revision)};volatileOwner=id;
    lastJSON=JSON.stringify(row.payload);
