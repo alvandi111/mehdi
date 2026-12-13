@@ -134,7 +134,13 @@
  }
  async function mergeRemote(row,local,baseline,id,token){
   if(editing()){status('تغییرات دستگاه دیگر پس از بستن فرم دریافت می‌شود؛ فرم محفوظ است.');return false}
-  const merged=window.PeymanyarMerge.merge(JSON.parse(baseline),JSON.parse(local),row.payload);
+  const mergeResult=window.PeymanyarMerge.mergeDetailed(JSON.parse(baseline),JSON.parse(local),row.payload);
+  const merged=mergeResult.data;
+  if(mergeResult.conflicts.length){
+   if(!Array.isArray(merged.syncConflicts))merged.syncConflicts=[];
+   const stamp=new Date().toISOString();
+   for(const conflict of mergeResult.conflicts)merged.syncConflicts.push({id:'sync_conflict_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),path:conflict.path,base:conflict.base,local:conflict.local,remote:conflict.remote,createdAt:stamp,status:'unresolved',resolution:'local_kept_remote_archived'});
+  }
   busy=true;
   try{
    const pack=await PeymanyarBackup.pack(),files=new Map(pack.files.map(r=>[String(r.id),r]));
@@ -153,7 +159,9 @@
    localStorage.setItem(BIND,JSON.stringify({userId:id,revision:Number(row.revision)}));
    lastJSON=JSON.stringify(row.payload);
   }finally{busy=false}
-  return push();
+  const saved=await push();
+  if(saved&&mergeResult.conflicts.length)status('همگام‌سازی انجام شد؛ '+mergeResult.conflicts.length+' اختلاف بدون حذف اطلاعات در بایگانی «syncConflicts» نگه‌داری شد. نسخهٔ دستگاه فعلی در رکوردهای اصلی باقی ماند.');
+  return saved;
  }
  async function boot(){if(booting)return booting;booting=(async()=>{try{const {data,error}=await client.auth.getSession();if(error)throw error;sessionUI(data.session);if(data.session){status('وارد حساب '+(user.email||'خودت')+' شده‌ای؛ در حال بررسی همگام‌سازی…');try{await identity()}catch(e){if(e.status===401||/invalid.*jwt|session.*missing|refresh.*token.*invalid/i.test(e.message||''))sessionUI(null);throw e}if(!window.PeymanyarAccess||await window.PeymanyarAccess.refresh())await sync()}else status('وارد حساب نشده‌ای؛ پروژه‌های قابل مشاهده ممکن است فقط در همین مرورگر ذخیره باشند.')}catch(e){if(authPhase==='loading')authPhase='signed-out';status(fail(e))}finally{refresh()}})();try{return await booting}finally{booting=null}}
 
