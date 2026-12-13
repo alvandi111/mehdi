@@ -10,8 +10,8 @@
  let stage='اعتبارسنجی نسخهٔ پشتیبان';
  try{
   const parsed=validate(input);
-  const count=collections.map(k=>`${k==='projects'?'پروژه':k==='people'?'نفر':k==='transactions'?'تراکنش':k==='documents'?'سند':k==='contracts'?'قرارداد':'گزارش'}: ${fa(parsed.data[k].length)}`).join('\\n');
-  if(ask&&!confirm(`بازگردانی پشتیبان:\\n${count}\\nفایل پیوست: ${fa(parsed.decoded.length)}\\n${parsed.portable?'':'پشتیبان قدیمی است؛ فایل‌های پیوست را ندارد.\\n'}اطلاعات فعلی این مرورگر جایگزین می‌شود. ادامه می‌دهی؟`))return false;
+  const count=collections.map(k=>`${k==='projects'?'پروژه':k==='people'?'نفر':k==='transactions'?'تراکنش':k==='documents'?'سند':k==='contracts'?'قرارداد':'گزارش'}: ${fa(parsed.data[k].length)}`).join('\n');
+  if(ask&&!confirm(`بازگردانی پشتیبان:\n${count}\nفایل پیوست: ${fa(parsed.decoded.length)}\n${parsed.portable?'':'پشتیبان قدیمی است؛ فایل‌های پیوست را ندارد.\n'}اطلاعات فعلی این مرورگر جایگزین می‌شود. ادامه می‌دهی؟`))return false;
   stage='بازکردن پایگاه فایل‌های پیوست';
   const old=localStorage.getItem(STORAGE),oldDb=db,idb=await openFileDB();
   stage='خواندن فهرست فایل‌های فعلی';
