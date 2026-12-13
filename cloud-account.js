@@ -147,9 +147,15 @@
    for(const r of row.files||[]){
     if(typeof r.path!=='string'||!r.path.startsWith(id+'/'))throw Error('مسیر فایل حساب معتبر نیست.');
     const old=files.get(String(r.id));
-    if(old){if(id+'/'+await hash(blobOf(old))!==r.path)throw Error('sync_conflict:attachment');continue}
+    if(old&&id+'/'+await hash(blobOf(old))===r.path)continue;
     const {data,error}=await client.storage.from(BUCKET).download(r.path);if(error)throw error;
-    files.set(String(r.id),{...r,data:await encode(data)});
+    const encoded=await encode(data);
+    if(old){
+     const recoveryId=String(r.id)+'_remote_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+     files.set(recoveryId,{...r,id:recoveryId,data:encoded});
+     if(!Array.isArray(merged.syncConflicts))merged.syncConflicts=[];
+     merged.syncConflicts.push({id:'sync_attachment_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),path:'/attachments/'+r.id,base:{exists:false,value:null},local:{exists:true,value:{id:r.id,name:old.name||''}},remote:{exists:true,value:{id:r.id,name:r.name||''}},recoveryFileId:recoveryId,createdAt:new Date().toISOString(),status:'unresolved',resolution:'both_file_versions_preserved'});
+    }else files.set(String(r.id),{...r,data:encoded});
    }
    const latest=await remote(id);
    if(latest?.revision!==row.revision)throw Error('revision_conflict');
