@@ -165,7 +165,7 @@
    if(Number(row?.revision||0)!==Number(binding.revision))throw Error('revision_conflict');
    if(local!==baseline)return await push();
    status('همگام‌سازی فعال • آخرین بررسی '+new Date().toLocaleTimeString('fa-IR'));return true;
-  }catch(e){status(e?.name==='QuotaExceededError'?'خطای ظرفیت در مرحلهٔ «'+cloudOperationStage+'» رخ داد؛ هیچ اقدامی برای پاک‌کردن اطلاعات انجام نشد.':fail(e));return false}finally{checking=false;refresh()}
+  }catch(e){status(e?.name==='QuotaExceededError'?'خطای ظرفیت در مرحلهٔ «'+cloudOperationStage+'» رخ داد؛ '+(e.message||'جزئیات مرحله در دسترس نیست')+'؛ هیچ اقدامی برای پاک‌کردن اطلاعات انجام نشد.':fail(e));return false}finally{checking=false;refresh()}
  }
  async function mergeRemote(row,local,baseline,id,token){
   if(editing()){status('تغییرات دستگاه دیگر پس از بستن فرم دریافت می‌شود؛ فرم محفوظ است.');return false}
