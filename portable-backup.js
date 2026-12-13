@@ -23,15 +23,21 @@
    guard();stage='انتقال نسخهٔ بازیابی قبلی به فضای امن';await preserveLegacyRestoreCopy();
    guard();stage='نوشتن اطلاعات اصلی در حافظهٔ مرورگر (localStorage)';localStorage.setItem(STORAGE,JSON.stringify(parsed.data));
   }catch(error){
-   stage='بازگردانی فایل‌های قبلی پس از خطا';
-   await new Promise((resolve,reject)=>{const t=idb.transaction(FILE_STORE,'readwrite'),s=t.objectStore(FILE_STORE);for(const r of parsed.decoded)s.delete(r.id);for(const r of previous)s.put(r);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('بازیابی فایل‌های قبلی ناموفق بود.'))});
-   throw error;
+   const failedStage=stage,originalDetail=error?.message||String(error);
+   try{
+    stage='بازگردانی فایل‌های قبلی پس از خطا';
+    await new Promise((resolve,reject)=>{const t=idb.transaction(FILE_STORE,'readwrite'),s=t.objectStore(FILE_STORE);for(const r of parsed.decoded)s.delete(r.id);for(const r of previous)s.put(r);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('بازیابی فایل‌های قبلی ناموفق بود.'))});
+   }catch(rollbackError){
+    const wrapped=new Error('مرحلهٔ بازگردانی: '+stage+'؛ خطای اصلی در «'+failedStage+'»: '+originalDetail+'؛ خطای بازیابی: '+(rollbackError?.message||String(rollbackError)));
+    wrapped.name=error?.name||rollbackError?.name||'Error';throw wrapped;
+   }
+   const wrapped=new Error('مرحلهٔ بازگردانی: '+failedStage+'؛ '+originalDetail);
+   wrapped.name=error?.name||'Error';throw wrapped;
   }
   db=parsed.data;parsed.decoded.forEach(r=>memoryFiles.set(r.id,r));render();toast('اطلاعات و فایل‌ها بازگردانی شد');return true;
  }catch(error){
-  const detail=error?.message||String(error);
-  try{error.message='مرحلهٔ بازگردانی: '+stage+'؛ '+detail}catch{}
-  throw error;
+  const wrapped=new Error('مرحلهٔ بازگردانی: '+stage+'؛ '+(error?.message||String(error)));
+  wrapped.name=error?.name||'Error';throw wrapped;
  }
  }
  window.PeymanyarBackup={pack,restore,validate};
