@@ -104,6 +104,14 @@
  window.cloudSignOut=async function(){if(busy){status('ذخیره یا دریافت در حال انجام است؛ پس از پایان خارج شو.');return false}try{const {error}=await client.auth.signOut();if(error)throw error;sessionUI(null);document.getElementById('cloudAccountModal')?.remove();document.getElementById('cloudPasswordModal')?.remove();requestedEmail='';status('از حساب خارج شدی؛ اطلاعات محلی روی این مرورگر باقی است و به ایمیل دیگری منتقل نمی‌شود.');refresh();return true}catch(e){status(fail(e));return false}};
 
  function canonical(value){return JSON.stringify(value,function(key,item){return item&&typeof item==='object'&&!Array.isArray(item)?Object.keys(item).sort().reduce((out,k)=>(out[k]=item[k],out),{}):item})}
+ // A first connection has no common ancestor. Use an empty structural base:
+ // independent records are unioned by id; conflicting fields keep local live
+ // and archive the complete remote alternative through mergeRemote().
+ function emptyMergeBase(value){
+  if(Array.isArray(value))return [];
+  if(value&&typeof value==='object'){const out={};for(const k of Object.keys(value))out[k]=emptyMergeBase(value[k]);return out}
+  return undefined;
+ }
  function editing(){return !!document.querySelector('.modal,.voice-fullscreen')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')}
  let checking=false;
  async function sync(){
@@ -116,10 +124,20 @@
     const empty=['projects','people','transactions','contracts','daily','documents'].every(k=>Array.isArray(db[k])&&db[k].length===0);
     const owner=localStorage.getItem(OWNER);
     if(owner&&owner!==id&&!empty){status('اطلاعات محلی متعلق به حساب دیگری است؛ برای جایگزینی از «دریافت اطلاعات از حساب» استفاده کن.');return false}
-    if(!row&&STORAGE==='peymanyar-account:'+id){localStorage.setItem(BIND,JSON.stringify({userId:id,revision:0}));localStorage.setItem(OWNER,id);return await push()}
-    if(row&&empty){if(editing())return false;return await pull(true,local,id)}
-    if(row&&canonical(row.payload)===canonical(JSON.parse(local))){localStorage.setItem(BIND,JSON.stringify({userId:id,revision:Number(row.revision)}));localStorage.setItem(OWNER,id);await writeBaseline(local);lastJSON=local;status('اطلاعات این دستگاه با حساب یکسان است؛ همگام‌سازی فعال شد.');return true}
-    status(row?(emptySnapshot(row)?'نسخهٔ حساب خالی است؛ اطلاعات این گوشی محفوظ است. برای انتقال، «ذخیرهٔ اطلاعات این دستگاه در حساب» را بزن.':'این دستگاه و حساب اطلاعات متفاوت دارند؛ اطلاعات محلی حفظ شد. ابتدا پشتیبان بگیر، سپس نسخهٔ حساب را دریافت کن.'):empty?'حساب هنوز اطلاعاتی ندارد؛ در گوشیِ دارای اطلاعات، «انتقال اطلاعات این مرورگر به حساب» را بزن.':'اطلاعات این گوشی هنوز فقط محلی است؛ یک‌بار «انتقال اطلاعات این مرورگر به حساب» را بزن تا روی دستگاه‌های دیگر هم بیاید.');return false;
+    if(!row){
+     if(empty){status('حساب هنوز اطلاعاتی ندارد؛ با اولین ثبت، اطلاعات به‌صورت خودکار در حساب ذخیره می‌شود.');return true}
+     // First device with data seeds the empty account automatically.
+     const initial=JSON.stringify(db),base=JSON.stringify(emptyMergeBase(JSON.parse(initial)));
+     localStorage.setItem(BIND,JSON.stringify({userId:id,revision:0}));localStorage.setItem(OWNER,id);
+     await writeBaseline(base);lastJSON=base;status('در حال ثبت خودکار اطلاعات این دستگاه در حساب…');return await push();
+    }
+    if(empty){if(editing())return false;return await pull(true,local,id)}
+    if(canonical(row.payload)===canonical(JSON.parse(local))){localStorage.setItem(BIND,JSON.stringify({userId:id,revision:Number(row.revision)}));localStorage.setItem(OWNER,id);await writeBaseline(local);lastJSON=local;status('اطلاعات این دستگاه با حساب یکسان است؛ ذخیره و دریافت خودکار فعال شد.');return true}
+    // An unbound device with existing local records is reconciled automatically.
+    // The empty base lets independent IDs merge; same-field conflicts are archived.
+    if(editing()){status('اطلاعات این دستگاه و حساب متفاوت است؛ پس از پایان ویرایش، ادغام امن خودکار انجام می‌شود.');return false}
+    status('در حال ادغام امن اطلاعات این دستگاه با نسخهٔ حساب…');
+    return await mergeRemote(row,local,JSON.stringify(emptyMergeBase(row.payload)),id,token);
    }
    if(!baseline){
     if(row&&canonical(row.payload)===canonical(JSON.parse(local))){lastJSON=local;await writeBaseline(local);localStorage.setItem(BIND,JSON.stringify({userId:id,revision:Number(row.revision)}));status('گوشی و دسکتاپ به حساب متصل‌اند؛ همگام‌سازی فعال است.');return true}
