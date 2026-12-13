@@ -164,7 +164,7 @@
    if(Number(row?.revision||0)!==Number(binding.revision))throw Error('revision_conflict');
    if(local!==baseline)return await push();
    status('همگام‌سازی فعال • آخرین بررسی '+new Date().toLocaleTimeString('fa-IR'));return true;
-  }catch(e){status(fail(e));return false}finally{checking=false}
+  }catch(e){status(fail(e));return false}finally{checking=false;refresh()}
  }
  async function mergeRemote(row,local,baseline,id,token){
   if(editing()){status('تغییرات دستگاه دیگر پس از بستن فرم دریافت می‌شود؛ فرم محفوظ است.');return false}
