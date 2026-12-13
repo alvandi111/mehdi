@@ -175,7 +175,8 @@
   if(mergeResult.conflicts.length){
    if(!Array.isArray(merged.syncConflicts))merged.syncConflicts=[];
    const stamp=new Date().toISOString();
-   for(const conflict of mergeResult.conflicts)merged.syncConflicts.push({id:'sync_conflict_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),path:conflict.path,base:conflict.base,local:conflict.local,remote:conflict.remote,createdAt:stamp,status:'unresolved',resolution:'local_kept_remote_archived'});
+   const detached=value=>value===undefined?null:JSON.parse(JSON.stringify(value));
+   for(const conflict of mergeResult.conflicts)merged.syncConflicts.push({id:'sync_conflict_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),path:conflict.path,base:{exists:conflict.base.exists,value:detached(conflict.base.value)},local:{exists:conflict.local.exists,value:detached(conflict.local.value)},remote:{exists:conflict.remote.exists,value:detached(conflict.remote.value)},createdAt:stamp,status:'unresolved',resolution:'local_kept_remote_archived'});
   }
   busy=true;
   try{
