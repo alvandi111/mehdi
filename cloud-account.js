@@ -8,7 +8,7 @@
  async function writeBaseline(value){try{await baselineStore('readwrite',value);try{localStorage.removeItem(BASE);}catch{}return true;}catch{return false;}}
  const client=window.PeymanyarSupabase?.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'peymanyar-auth'}});
  let user=null,busy=false,note='ورود حساب برای ذخیرهٔ مرکزی',timer=null,lastJSON='',epoch=0,authPhase='loading',booting=null,volatileBinding=null,volatileOwner=null;
- const getBinding=()=>{try{return JSON.parse(localStorage.getItem(BIND)||'null')||volatileBinding}catch{return volatileBinding}};
+ const getBinding=()=>{if(user&&volatileBinding?.userId===user.id)return volatileBinding;try{return JSON.parse(localStorage.getItem(BIND)||'null')||volatileBinding}catch{return volatileBinding}};
  const fail=e=>{const m=e?.message||String(e);return /sync_conflict/.test(m)?'یک مورد در دو دستگاه متفاوت ویرایش شده است؛ هیچ نسخه‌ای حذف نشد. پیش از ادامه، اختلاف این مورد باید بررسی شود.':/revision_conflict/.test(m)?'نسخهٔ سرور در دستگاه دیگری تغییر کرده است. ابتدا پشتیبان کامل بگیر، سپس نسخهٔ سرور را بررسی و بازگردانی کن.':/schema cache|does not exist|PGRST202|PGRST205/.test(m)?'راه‌اندازی دیتابیس هنوز تکمیل نشده است؛ فایل SQL اتصال باید در Supabase اجرا شود.':/Failed to fetch|network|fetch/i.test(m)?'ارتباط با سرور برقرار نشد. اطلاعات در این مرورگر محفوظ است؛ دوباره تلاش کن.':/email.*rate|rate.*limit/i.test(m)?'محدودیت ارسال ایمیل؛ کمی بعد دوباره تلاش کن.':m};
  function status(text){note=text;statusSequence++;updateCloudFeedback(text);document.querySelectorAll('#cloudStatus,#cloudLoginStatus,#cloudAccountStatus').forEach(el=>el.textContent=text);const badge=document.getElementById('cloudBadge');if(badge)badge.textContent=text}
 
@@ -199,7 +199,7 @@
    const guard=()=>{if(token!==epoch||localStorage.getItem(STORAGE)!==local||editing())throw Error('ویرایش در حال انجام است؛ اطلاعات محلی حفظ شد.')};
    guard();cloudOperationStage='بازگردانی امن ادغام در دستگاه';await PeymanyarBackup.restore({format:'peymanyar-portable',version:1,data:merged,files:[...files.values()]},false,guard,{preserveExistingFiles:true});
    cloudOperationStage='ثبت مبنای همگام‌سازی در IndexedDB';await writeBaseline(JSON.stringify(row.payload));
-   volatileBinding={userId:id,revision:Number(row.revision)};volatileOwner=id;
+   volatileBinding={userId:id,revision:Number(row.revision)};volatileOwner=id;try{localStorage.setItem(BIND,JSON.stringify(volatileBinding));localStorage.setItem(OWNER,id)}catch{}
    lastJSON=JSON.stringify(row.payload);
   }finally{busy=false}
   cloudOperationStage='ارسال نتیجهٔ ادغام به سرور';const saved=await push();
