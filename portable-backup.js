@@ -35,6 +35,8 @@
     writtenIds.push(r.id);storedDecoded.push(r);
    }catch(error){
     if(error?.name==='QuotaExceededError'||/quotaexceeded|quota exceeded/i.test(error?.message||'')){skippedFiles.push(r.name||String(r.id));continue}
+    // Roll back earlier successful writes if a non-quota storage error occurs.
+    try{await new Promise((resolve,reject)=>{const rollback=idb.transaction(FILE_STORE,'readwrite'),store=rollback.objectStore(FILE_STORE);for(const id of writtenIds)store.delete(id);if(!preserveExistingFiles){for(const id of writtenIds){const prior=previousById.get(String(id));if(prior)store.put(prior)}}rollback.oncomplete=resolve;rollback.onerror=()=>reject(rollback.error);rollback.onabort=()=>reject(rollback.error||Error('بازیابی فایل‌های قبلی ناموفق بود.'))})}catch(rollbackError){throw Error((error?.message||String(error))+'؛ بازیابی فایل‌های قبلی هم ناموفق بود: '+(rollbackError?.message||String(rollbackError)))}
     throw error;
    }
   }
