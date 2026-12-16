@@ -18,8 +18,26 @@
   const previous=await files();
   guard();
   stage='ذخیرهٔ فایل‌های پیوست در IndexedDB';
-  const preserveExistingFiles=options?.preserveExistingFiles===true,previousIds=new Set(previous.map(r=>String(r.id))),writtenIds=[];
-  await new Promise((resolve,reject)=>{const t=idb.transaction(FILE_STORE,'readwrite'),store=t.objectStore(FILE_STORE);for(const r of parsed.decoded){if(preserveExistingFiles&&previousIds.has(String(r.id)))continue;store.put(r);writtenIds.push(r.id)}t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('ذخیرهٔ فایل‌ها انجام نشد.'))});
+  const preserveExistingFiles=options?.preserveExistingFiles===true,previousIds=new Set(previous.map(r=>String(r.id))),previousById=new Map(previous.map(r=>[String(r.id),r])),writtenIds=[],storedDecoded=[],skippedFiles=[];
+  // Write attachments one at a time. A full browser quota must not cancel the
+  // whole restore or overwrite existing records; files that do not fit are reported.
+  for(const r of parsed.decoded){
+   if(preserveExistingFiles&&previousIds.has(String(r.id)))continue;
+   try{
+    await new Promise((resolve,reject)=>{
+     let tx,request;
+     try{tx=idb.transaction(FILE_STORE,'readwrite');request=tx.objectStore(FILE_STORE).put(r)}
+     catch(error){reject(error);return}
+     tx.oncomplete=resolve;
+     tx.onerror=()=>reject(tx.error||request?.error||Error('ذخیرهٔ فایل انجام نشد.'));
+     tx.onabort=()=>reject(tx.error||request?.error||Error('ذخیرهٔ فایل لغو شد.'));
+    });
+    writtenIds.push(r.id);storedDecoded.push(r);
+   }catch(error){
+    if(error?.name==='QuotaExceededError'||/quotaexceeded|quota exceeded/i.test(error?.message||'')){skippedFiles.push(r.name||String(r.id));continue}
+    throw error;
+   }
+  }
   try{
    guard();stage='انتقال نسخهٔ بازیابی قبلی به فضای امن';await preserveLegacyRestoreCopy();
    guard();stage='نوشتن اطلاعات اصلی در حافظهٔ مرورگر (localStorage)';localStorage.setItem(STORAGE,JSON.stringify(parsed.data));
@@ -27,7 +45,7 @@
    const failedStage=stage,originalDetail=error?.message||String(error);
    try{
     stage='بازگردانی فایل‌های قبلی پس از خطا';
-    await new Promise((resolve,reject)=>{const t=idb.transaction(FILE_STORE,'readwrite'),s=t.objectStore(FILE_STORE);if(preserveExistingFiles){for(const id of writtenIds)s.delete(id)}else{for(const r of parsed.decoded)s.delete(r.id);for(const r of previous)s.put(r)}t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('بازیابی فایل‌های قبلی ناموفق بود.'))});
+    await new Promise((resolve,reject)=>{const t=idb.transaction(FILE_STORE,'readwrite'),s=t.objectStore(FILE_STORE);for(const id of writtenIds)s.delete(id);if(!preserveExistingFiles){for(const id of writtenIds){const prior=previousById.get(String(id));if(prior)s.put(prior)}}t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('بازیابی فایل‌های قبلی ناموفق بود.'))});
    }catch(rollbackError){
     const wrapped=new Error('مرحلهٔ بازگردانی: '+stage+'؛ خطای اصلی در «'+failedStage+'»: '+originalDetail+'؛ خطای بازیابی: '+(rollbackError?.message||String(rollbackError)));
     wrapped.name=error?.name||rollbackError?.name||'Error';throw wrapped;
@@ -35,7 +53,7 @@
    const wrapped=new Error('مرحلهٔ بازگردانی: '+failedStage+'؛ '+originalDetail);
    wrapped.name=error?.name||'Error';throw wrapped;
   }
-  db=parsed.data;parsed.decoded.forEach(r=>memoryFiles.set(r.id,r));render();toast('اطلاعات و فایل‌ها بازگردانی شد');return true;
+  db=parsed.data;storedDecoded.forEach(r=>memoryFiles.set(r.id,r));render();if(skippedFiles.length){const names=skippedFiles.slice(0,12).join('، ');alert('اطلاعات اصلی بازگردانی شد، اما به‌دلیل پر بودن فضای مرورگر، '+fa(skippedFiles.length)+' فایل پیوست ذخیره نشد. فایل‌های قبلی دست‌نخورده ماندند. برای افزودن فایل‌های جاافتاده، پس از آزاد شدن فضای دستگاه آن‌ها را دوباره پیوست کن.\\n'+names+(skippedFiles.length>12?' و موارد دیگر.':''));toast('اطلاعات بازگردانی شد؛ بعضی پیوست‌ها به‌علت محدودیت فضا جا ماندند.')}else toast('اطلاعات و فایل‌ها بازگردانی شد');return true;
  }catch(error){
   const wrapped=new Error('مرحلهٔ بازگردانی: '+stage+'؛ '+(error?.message||String(error)));
   wrapped.name=error?.name||'Error';throw wrapped;
