@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="app-revision" content="166">
+  <meta name="app-revision" content="167">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
   <meta name="theme-color" content="#17362f">
   <meta name="description" content="پیمان‌یار؛ مدیریت پروژه، هزینه، قرارداد و گزارش روزانه کارگاه">
@@ -41,7 +41,7 @@
     #peymanyarIntro.is-entering .brand-name{animation:pyLift .46s 1.12s both}
     #peymanyarIntro.is-entering .brand-english{animation:pyLift .42s 1.27s both}
     #peymanyarIntro.is-entering .brand-credit{animation:pyLift .42s 1.41s both}
-    #peymanyarIntro.is-entering #peymanyarIntroSkip{animation:pyFill .3s 2.4s both}
+    #peymanyarIntroSkip:not(:focus-visible){clip-path:inset(100%);pointer-events:none}
     #peymanyarIntro.is-entering #peymanyarIntroSkip:focus-visible{animation:none}
     #peymanyarIntro.is-leaving{opacity:0;transition:opacity .22s ease-in-out}
     @keyframes pyInk{0%,68%{opacity:1}100%{opacity:0}}
@@ -59,7 +59,7 @@
   <div id="app"></div>
   <section id="peymanyarIntro" hidden role="dialog" aria-modal="true" aria-label="به پیمان‌یار خوش آمدید">
     <div class="peymanyar-intro-brand"><svg id="peymanyarIntroMark" viewBox="350 240 450 830" aria-hidden="true" focusable="false"><g class="brand-outline" fill="none" stroke="#eac890" stroke-width="5" stroke-linejoin="round"><path pathLength="1" d="M632 265 V327 L461 460 Q449 469 449 482 V585 Q449 604 468 604 H596 Q658 604 658 668 V698 Q658 715 675 715 Q692 715 692 698 V552 L753 518 V699 Q753 769 684 769 H670 Q607 769 607 707 V683 Q607 666 590 666 H469 Q387 666 387 587 V478 Q387 447 410 429 Z"/><path pathLength="1" d="M483 493 L632 382 V450 L483 558 Z"/></g><g class="brand-fill" fill="#fcf6e8"><path d="M632 265 V327 L461 460 Q449 469 449 482 V585 Q449 604 468 604 H596 Q658 604 658 668 V698 Q658 715 675 715 Q692 715 692 698 V552 L753 518 V699 Q753 769 684 769 H670 Q607 769 607 707 V683 Q607 666 590 666 H469 Q387 666 387 587 V478 Q387 447 410 429 Z"/><path d="M483 493 L632 382 V450 L483 558 Z"/></g><g class="brand-dots" fill="#eac58c"><rect x="685" y="272" width="79" height="79" rx="7"/><rect x="647" y="796" width="68" height="68" rx="12"/><rect x="647" y="887" width="68" height="68" rx="12"/><rect x="647" y="979" width="68" height="68" rx="12"/></g></svg><h1 class="brand-name">پیمان‌یار</h1><p class="brand-english" dir="ltr">PEYMANYAR</p><p class="brand-credit" dir="ltr">by ZONE DESIGN</p></div>
-    <button id="peymanyarIntroSkip" type="button">ورود به برنامه</button>
+    <button id="peymanyarIntroSkip" type="button">رد کردن انیمیشن</button>
   </section>
   <script id="peymanyarIntroController">
   (function(){
@@ -72,7 +72,7 @@
     function escape(e){if(e.key==='Escape')finish()}
     function visibility(){if(document.hidden)finish()}
     const start=performance.now();
-    let synced=false,loaded=false,leaving=false;
+    let loaded=false,leaving=false;
     function leave(){
       if(done||leaving)return;
       if(!intro.classList.contains('is-entering'))return finish();
@@ -80,12 +80,12 @@
       timer=setTimeout(finish,230);
     }
     function ready(){
-      if(done||leaving||!synced||!loaded||document.body.classList.contains('access-checking'))return;
+      if(done||leaving||!loaded||document.body.classList.contains('access-checking'))return;
       clearTimeout(timer);
       const duration=intro.classList.contains('is-entering')?2020:0;
       timer=setTimeout(leave,Math.max(0,duration-(performance.now()-start)));
     }
-    window.peymanyarInitialSyncDone=()=>{synced=true;ready()};
+    // Access checks still gate entry. Account data continues syncing in the background.
     document.addEventListener('DOMContentLoaded',()=>{loaded=true;ready()},{once:true});
     const observer=new MutationObserver(ready);
     observer.observe(document.body,{attributes:true,attributeFilter:['class']});
