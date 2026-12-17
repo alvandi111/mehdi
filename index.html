@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="app-revision" content="162">
+  <meta name="app-revision" content="163">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
   <meta name="theme-color" content="#17362f">
   <meta name="description" content="پیمان‌یار؛ مدیریت پروژه، هزینه، قرارداد و گزارش روزانه کارگاه">
@@ -28,12 +28,12 @@
     #peymanyarIntro .brand-credit{margin:35px 0 0;font-size:10px;letter-spacing:.18em;color:#d8c99f}
     #peymanyarIntroSkip{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:1px solid #e2c99566;border-radius:999px;padding:10px 22px;min-height:44px;color:#ead3a0;background:#17362f;font:inherit;cursor:pointer;white-space:nowrap}
     #peymanyarIntroSkip:focus-visible{outline:2px solid #ead3a0;outline-offset:4px}
-    #peymanyarIntro.is-entering .brand-outline path{stroke-dasharray:1;stroke-dashoffset:1;animation:peymanyarTrace 1.4s ease-out forwards}
-    #peymanyarIntro.is-entering .brand-outline path+path{animation-delay:.35s}
-    #peymanyarIntro.is-entering .brand-fill{animation:peymanyarAppear .6s 1.25s both}
-    #peymanyarIntro.is-entering .brand-dots{animation:peymanyarAppear .3s 1.5s both}
-    #peymanyarIntro.is-entering .brand-name,#peymanyarIntro.is-entering .brand-english{animation:peymanyarAppear .4s 1.65s both}
-    #peymanyarIntro.is-entering .brand-credit{animation:peymanyarAppear .4s 1.8s both}
+    #peymanyarIntro.is-entering .brand-outline path{stroke-dasharray:1;stroke-dashoffset:1;animation:peymanyarTrace .22s ease-out forwards}
+    #peymanyarIntro.is-entering .brand-outline path+path{animation-delay:.05s}
+    #peymanyarIntro.is-entering .brand-fill{animation:peymanyarAppear .12s .15s both}
+    #peymanyarIntro.is-entering .brand-dots{animation:peymanyarAppear .1s .18s both}
+    #peymanyarIntro.is-entering .brand-name,#peymanyarIntro.is-entering .brand-english{animation:peymanyarAppear .1s .2s both}
+    #peymanyarIntro.is-entering .brand-credit{animation:peymanyarAppear .1s .23s both}
     @keyframes peymanyarTrace{to{stroke-dashoffset:0}}
     @keyframes peymanyarAppear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
     @media(prefers-reduced-motion:reduce){#peymanyarIntro *{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}
@@ -59,12 +59,16 @@
     function escape(e){if(e.key==='Escape')finish()}
     function visibility(){if(document.hidden)finish()}
     // Inline vector animation has no media or network dependency; app loads concurrently.
-    timer=setTimeout(finish,2600);
+    try{
+      if(sessionStorage.getItem('peymanyar-intro-seen')==='1'){finish();return}
+      sessionStorage.setItem('peymanyar-intro-seen','1');
+    }catch{}
+    timer=setTimeout(finish,500);
     try{
       intro.hidden=false;app.setAttribute('inert','');app.setAttribute('aria-hidden','true');
       document.getElementById('peymanyarIntroSkip').addEventListener('click',finish);
       document.addEventListener('keydown',escape);document.addEventListener('visibilitychange',visibility);
-      if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){clearTimeout(timer);timer=setTimeout(finish,450);return}
+      if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){clearTimeout(timer);timer=setTimeout(finish,0);return}
       intro.classList.add('is-entering');
     }catch(e){finish()}
   })();
@@ -91,10 +95,10 @@
   <script src="dashboard-cash.js?v=90-photo-table"></script>
   <script src="project-merge.js?v=144"></script>
   <script src="receipt-editor.js?v=113"></script>
-  <script src="portable-backup.js?v=158-quota-safe"></script>
+  <script src="portable-backup.js?v=163-files"></script>
   <script src="vendor/supabase-2.117.2.js"></script>
   <script src="sync-merge.js?v=147-conflict-safe"></script>
-  <script src="cloud-account.js?v=162-data-first"></script>
+  <script src="cloud-account.js?v=163-sync"></script>
   <script src="responsive-layout.js?v=78-account-entry-1"></script>
   <script src="cash-photo.js?v=90-photo-table"></script>
   <script src="entity-delete.js?v=92-statements-delete"></script>
