@@ -41,7 +41,16 @@ w.eval("go('settings')");assert.ok(w.document.getElementById('cloudUseDeviceButt
 const conflictedLocal=w.localStorage.getItem(key),conflictedBinding=w.localStorage.getItem(key+':cloud-binding');
 w.confirm=()=>false;assert.equal(await w.cloudUseThisDevice(),false);assert.equal(snapshot.payload.projects[0].name,'تغییر دستگاه دوم');assert.equal(w.localStorage.getItem(key),conflictedLocal);assert.equal(w.localStorage.getItem(key+':cloud-binding'),conflictedBinding);
 w.confirm=()=>true;rpcError={message:'revision_conflict'};assert.equal(await w.cloudUseThisDevice(),false);assert.equal(w.localStorage.getItem(key+':cloud-binding'),conflictedBinding);assert.equal(snapshot.payload.projects[0].name,'تغییر دستگاه دوم');rpcError=null;
-const chosenRevision=snapshot.revision;assert.equal(await w.cloudUseThisDevice(),true);assert.equal(snapshot.revision,chosenRevision+1);assert.equal(snapshot.payload.projects[0].name,'تغییر محلی');assert.equal(snapshot.payload.projects[0].id,1);assert.equal(snapshot.payload.projects.length,1);assert.equal(w.localStorage.getItem(base),conflictedLocal);
+// Since revision 158 the baseline is in IndexedDB to avoid exhausting localStorage.
+async function baselineDB(remove=false){
+ const db=await new Promise((ok,fail)=>{const r=indexedDB.open('peymanyar-cloud-baseline-v1',1);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});
+ try{return await new Promise((ok,fail)=>{
+   const tx=db.transaction('snapshots',remove?'readwrite':'readonly'),store=tx.objectStore('snapshots');
+   const request=remove?store.delete(base):store.get(base);
+   tx.oncomplete=()=>ok(request.result);tx.onabort=()=>fail(tx.error);
+ })}finally{db.close()}
+}
+const chosenRevision=snapshot.revision;assert.equal(await w.cloudUseThisDevice(),true);assert.equal(snapshot.revision,chosenRevision+1);assert.equal(snapshot.payload.projects[0].name,'تغییر محلی');assert.equal(snapshot.payload.projects[0].id,1);assert.equal(snapshot.payload.projects.length,1);assert.equal(await baselineDB(),conflictedLocal);
 w.eval('db.projects[0].name="ویرایش پس از انتخاب";save()');assert.equal(await w.PeymanyarCloud.sync(),true);assert.equal(snapshot.payload.projects[0].name,'ویرایش پس از انتخاب');
 snapshot.payload.projects[0].name='تغییر دستگاه دوم';snapshot.revision++;
 w.confirm=()=>true;assert.equal(await w.PeymanyarCloud.pull(),true);
@@ -51,19 +60,19 @@ w.eval("go('settings')");await w.cloudSyncNow();assert.ok(w.document.getElementB
 w.eval('db.projects[0].name="تغيير تجريبي";save()');rpcError={message:'revision_conflict'};await w.cloudUploadPersonal();assert.equal(w.document.getElementById('cloudFeedbackIcon').textContent,'!');assert.match(w.document.getElementById('cloudFeedbackText').textContent,/نسخه/);assert.equal(w.document.getElementById('cloudFeedbackOK').disabled,false);w.closeCloudFeedback();rpcError=null;
 const originalRPC=client.rpc;let release,arrived;const gate=new Promise(r=>release=r),started=new Promise(r=>arrived=r);client.rpc=async(...args)=>{arrived();await gate;return originalRPC(...args)};const pendingUpload=w.cloudUploadPersonal();await started;assert.equal(w.document.getElementById('cloudFeedbackOK').disabled,true);assert.ok(w.document.getElementById('cloudFeedbackIcon').classList.contains('is-working'));const rpcBeforeRepeat=rpcCalls;assert.equal(await w.cloudUploadPersonal(),false);assert.equal(rpcCalls,rpcBeforeRepeat);release();assert.equal(await pendingUpload,true);assert.equal(w.document.getElementById('cloudFeedbackOK').disabled,false);client.rpc=originalRPC;w.closeCloudFeedback();w.eval('db.projects[0].name="تغییر دستگاه دوم";save()');await w.PeymanyarCloud.sync();
 // Legacy migration survives JSONB key order normalization.
-w.localStorage.removeItem(base);
+w.localStorage.removeItem(base);await baselineDB(true);
 snapshot.payload=Object.fromEntries(Object.entries(snapshot.payload).reverse());
-assert.equal(await w.PeymanyarCloud.sync(),true);assert.ok(w.localStorage.getItem(base));
+assert.equal(await w.PeymanyarCloud.sync(),true);assert.equal(await baselineDB(),w.localStorage.getItem(key));
 // Fresh desktop receives cloud records automatically on login, no confirmation.
 const bindingKey=key+':cloud-binding';
-w.localStorage.removeItem(bindingKey);w.localStorage.removeItem(base);w.localStorage.removeItem(key+':cloud-owner');
+w.localStorage.removeItem(bindingKey);w.localStorage.removeItem(base);await baselineDB(true);w.localStorage.removeItem(key+':cloud-owner');
 w.eval("db.projects=[];db.people=[];db.transactions=[];db.contracts=[];db.daily=[];db.documents=[];save()");
 w.confirm=()=>{throw Error('fresh device should fetch automatically')};
 assert.equal(await w.PeymanyarCloud.sync(),true);
 assert.equal(w.eval('db.projects[0].name'),'تغییر دستگاه دوم');
 assert.equal(w.PeymanyarCloud.getBinding().revision,snapshot.revision);
 // Unbound local records are not overwritten by a different server copy.
-w.localStorage.removeItem(bindingKey);w.localStorage.removeItem(base);
+w.localStorage.removeItem(bindingKey);w.localStorage.removeItem(base);await baselineDB(true);
 w.eval('db.projects[0].name="موجود روی گوشی";save()');
 assert.equal(await w.PeymanyarCloud.sync(),false);
 assert.equal(w.eval('db.projects[0].name'),'موجود روی گوشی');

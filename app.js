@@ -12,8 +12,21 @@ const seed={
  documents:[]
 };
 let db=load();db.categories=Array.isArray(db.categories)?db.categories:[];if(window.PeymanyarWorkspace){PeymanyarWorkspace.ensure(db);save()}let page='dashboard';let filter='';
-function load(){try{return JSON.parse(localStorage.getItem(STORAGE))||structuredClone(seed)}catch{return structuredClone(seed)}}
-function save(){localStorage.setItem(STORAGE,JSON.stringify(db))}
+function load(){
+ try{
+  const raw=localStorage.getItem(STORAGE);
+  if(raw?.startsWith('PY164:')&&!window.PeymanyarRecords)throw Error('Missing storage module');
+  return raw===null?structuredClone(seed):JSON.parse((window.PeymanyarRecords||localStorage).getItem(STORAGE));
+ }catch(e){
+  document.getElementById('peymanyarIntro')?.remove();
+  const warning=document.createElement('p');
+  warning.setAttribute('role','alert');
+  warning.textContent='خواندن اطلاعات دستگاه ممکن نشد. برای حفظ اطلاعات، برنامه متوقف شد. داده‌های مرورگر را پاک نکن و صفحه را دوباره باز کن.';
+  document.body.prepend(warning);
+  throw e;
+ }
+}
+function save(){(window.PeymanyarRecords||localStorage).setItem(STORAGE,JSON.stringify(db))}
 function icon(name){return ({dashboard:'⌂',projects:'▦',finance:'◉',people:'♙',contracts:'▤',daily:'☷',documents:'◫',settings:'⚙'}[name]||'•')}
 const navItems=[['dashboard','داشبورد'],['projects','پروژه‌ها'],['finance','امور مالی'],['people','افراد و پیمانکاران'],['contracts','قراردادها'],['daily','گزارش روزانه'],['documents','اسناد و فاکتورها'],['settings','تنظیمات']];
 function navButton(p,label,mobile=false){return `<button class="${page===p?'active':''}" onclick="go('${p}')"><span class="${mobile?'':'icon'}">${icon(p)}</span>${mobile?`<span>${label}</span>`:label}</button>`}

@@ -13,7 +13,7 @@
   const count=collections.map(k=>`${k==='projects'?'پروژه':k==='people'?'نفر':k==='transactions'?'تراکنش':k==='documents'?'سند':k==='contracts'?'قرارداد':'گزارش'}: ${fa(parsed.data[k].length)}`).join('\n');
   if(ask&&!confirm(`بازگردانی پشتیبان:\n${count}\nفایل پیوست: ${fa(parsed.decoded.length)}\n${parsed.portable?'':'پشتیبان قدیمی است؛ فایل‌های پیوست را ندارد.\n'}اطلاعات فعلی این مرورگر جایگزین می‌شود. ادامه می‌دهی؟`))return false;
   stage='بازکردن پایگاه فایل‌های پیوست';
-  const old=localStorage.getItem(STORAGE),oldDb=db,idb=await openFileDB();
+  const old=(window.PeymanyarRecords||localStorage).getItem(STORAGE),oldDb=db,idb=await openFileDB();
   stage='خواندن فهرست فایل‌های فعلی';
   const previous=await files();
   guard();
@@ -42,7 +42,7 @@
   }
   try{
    guard();stage='انتقال نسخهٔ بازیابی قبلی به فضای امن';await preserveLegacyRestoreCopy();
-   guard();stage='نوشتن اطلاعات اصلی در حافظهٔ مرورگر (localStorage)';localStorage.setItem(STORAGE,JSON.stringify(parsed.data));
+   guard();stage='نوشتن اطلاعات اصلی در حافظهٔ مرورگر (localStorage)';(window.PeymanyarRecords||localStorage).setItem(STORAGE,JSON.stringify(parsed.data));
   }catch(error){
    const failedStage=stage,originalDetail=error?.message||String(error);
    try{
