@@ -41,6 +41,20 @@ w.eval('db.transactions.push({id:30,amount:300,project:"آمفی تئاتر"});s
 assert.equal(await w.PeymanyarCloud.sync(),true);
 assert.equal(JSON.stringify(snapshot.payload.transactions.map(x=>x.id).sort()),"[20,30]");
 assert.equal(w.eval('db.transactions.length'),2);
+// A blurred inline desktop draft must survive polls, even with no modal.
+w.eval("go('settings')");
+const root=w.document.getElementById('app'),field=w.document.createElement('textarea');
+root.append(field);field.focus();field.value='شرح نیمه‌کاره';field.setSelectionRange(2,4);
+field.dispatchEvent(new w.Event('input',{bubbles:true}));field.blur();
+await w.PeymanyarCloud.sync();assert.ok(field.isConnected);
+snapshot.payload.remoteNote='new';snapshot.revision++;
+assert.equal(await w.PeymanyarCloud.sync(),false);
+assert.ok(field.isConnected);assert.equal(field.selectionStart,2);assert.equal(field.selectionEnd,4);
+assert.equal(field.value,'شرح نیمه‌کاره');field.remove();
+const notices=[],oldToast=w.toast;w.toast=t=>notices.push(t);
+assert.equal(await w.PeymanyarCloud.sync(),true);assert.equal(w.eval('db.remoteNote'),'new');
+assert.ok(!notices.some(t=>t.includes('بازگردانی')));w.toast=oldToast;
+w.eval("go('dashboard')");
 // Editing is never interrupted by remote refresh.
 w.openForm('transaction');w.document.getElementById('fAmount').value='123';
 snapshot.payload.transactions.push({id:40,amount:400});snapshot.revision++;

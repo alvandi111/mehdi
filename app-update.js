@@ -12,9 +12,10 @@
   try{const url=new URL('index.html',location.href);url.searchParams.set('check',String(Date.now()));const response=await fetch(url.href,{cache:'no-store',signal:controller.signal});if(!response.ok)return;
    const html=new DOMParser().parseFromString(await response.text(),'text/html'),revision=html.querySelector('meta[name="app-revision"]')?.content;
    if(!/^\d+$/.test(revision||'')||Number(revision)<=Number(current))return;
+   if(pending===revision)return;
    pending=revision;
    if(document.hidden)return;
-   if(busy())toast('نسخهٔ جدید آماده است؛ پس از ثبت فرم، دکمهٔ ↻ کنار ویرایش را بزن.');else reload(revision);
+   toast('نسخهٔ جدید آماده است؛ پس از ثبت فرم، دکمهٔ ↻ کنار ویرایش را بزن.');
   }catch(error){/* Offline use keeps the current page and all stored data. */}
   finally{clearTimeout(timer);checking=false}
  }

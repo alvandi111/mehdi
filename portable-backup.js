@@ -41,6 +41,11 @@
    }
   }
   try{
+   if(options.filesOnly&&preserveExistingFiles){
+    storedDecoded.forEach(r=>memoryFiles.set(r.id,r));
+    if(skippedFiles.length)toast('فضای دستگاه برای دریافت همهٔ پیوست‌ها کافی نیست.');
+    return true;
+   }
    guard();stage='انتقال نسخهٔ بازیابی قبلی به فضای امن';await preserveLegacyRestoreCopy();
    guard();stage='نوشتن اطلاعات اصلی در حافظهٔ مرورگر (localStorage)';(window.PeymanyarRecords||localStorage).setItem(STORAGE,JSON.stringify(parsed.data));
   }catch(error){
@@ -55,7 +60,7 @@
    const wrapped=new Error('مرحلهٔ بازگردانی: '+failedStage+'؛ '+originalDetail);
    wrapped.name=error?.name||'Error';throw wrapped;
   }
-  db=parsed.data;storedDecoded.forEach(r=>memoryFiles.set(r.id,r));render();if(skippedFiles.length){const names=skippedFiles.slice(0,12).join('، ');alert('اطلاعات اصلی بازگردانی شد، اما به‌دلیل پر بودن فضای مرورگر، '+fa(skippedFiles.length)+' فایل پیوست ذخیره نشد. فایل‌های قبلی دست‌نخورده ماندند. برای افزودن فایل‌های جاافتاده، پس از آزاد شدن فضای دستگاه آن‌ها را دوباره پیوست کن.\n'+names+(skippedFiles.length>12?' و موارد دیگر.':''));toast('اطلاعات بازگردانی شد؛ بعضی پیوست‌ها به‌علت محدودیت فضا جا ماندند.')}else toast('اطلاعات و فایل‌ها بازگردانی شد');return true;
+  db=parsed.data;storedDecoded.forEach(r=>memoryFiles.set(r.id,r));render();if(skippedFiles.length){const names=skippedFiles.slice(0,12).join('، ');alert('اطلاعات اصلی بازگردانی شد، اما به‌دلیل پر بودن فضای مرورگر، '+fa(skippedFiles.length)+' فایل پیوست ذخیره نشد. فایل‌های قبلی دست‌نخورده ماندند. برای افزودن فایل‌های جاافتاده، پس از آزاد شدن فضای دستگاه آن‌ها را دوباره پیوست کن.\n'+names+(skippedFiles.length>12?' و موارد دیگر.':''));toast('اطلاعات بازگردانی شد؛ بعضی پیوست‌ها به‌علت محدودیت فضا جا ماندند.')}else if(!options.background)toast('اطلاعات و فایل‌ها بازگردانی شد');return true;
  }catch(error){
   const wrapped=new Error('مرحلهٔ بازگردانی: '+stage+'؛ '+(error?.message||String(error)));
   wrapped.name=error?.name||'Error';throw wrapped;
