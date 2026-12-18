@@ -43,6 +43,37 @@ with sync_playwright() as a:
  d.wait_for_function("PeymanyarCloud.getBinding()?.revision>=1",timeout=6000)
  m=device(390)
  m.wait_for_function('db.projects.some(x=>x.id===1)',timeout=5000)
+ if os.getenv('CONCURRENT_SYNC'):
+  # Independent receipts with new categories on two devices, one in the background.
+  m.evaluate("PeymanyarCloud.stop();db.categories.push('mobile');db.transactions.push({id:9001,kind:'expense',amount:20,projectId:1,project:'آزمایشی',category:'mobile'});save()")
+  d.evaluate("db.categories.push('desktop');db.transactions.push({id:9002,kind:'income',amount:1234,projectId:1,project:'آزمایشی',category:'desktop'});save();Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'))")
+  d.wait_for_timeout(1200)
+  background=any(t['id']==9002 for t in row['payload']['transactions'])
+  print('background',background,flush=True)
+  d.evaluate("delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'))")
+  d.wait_for_function("PeymanyarCloud.getBinding()?.revision>=2",timeout=6000)
+  assert m.evaluate('PeymanyarCloud.sync()'),m.evaluate("PeymanyarCloud.card().match(/.{0,30}اختلاف.{0,100}/)?.[0]")
+  assert background
+  assert m.evaluate('PeymanyarFunding.projectSummary(1).received')==1234
+  assert sorted(t['id'] for t in row['payload']['transactions'])==[9001,9002]
+  d.reload()
+  d.wait_for_function("db.transactions.some(x=>x.id===9001)",timeout=6000)
+  assert d.evaluate('PeymanyarFunding.projectSummary(1).received')==1234
+  assert not errors,errors
+  print('PASS concurrent categories, background save and project receipt')
+  # A third write commits while the desktop's RPC is in flight.
+  d.evaluate("window.testDelay=500;db.transactions.push({id:9003,kind:'expense',amount:40,projectId:1});save()")
+  d.wait_for_function('window.savingTest===true',timeout=3000)
+  row['payload']['transactions'].append(dict(id=9004,kind='income',amount=100,projectId=1))
+  row['revision']+=1
+  d.wait_for_function('db.transactions.some(x=>x.id===9004)',timeout=3500)
+  d.wait_for_function('!window.savingTest && PeymanyarCloud.getBinding()?.revision>=5',timeout=3000)
+  assert sorted(t['id'] for t in row['payload']['transactions'])==[9001,9002,9003,9004]
+  assert d.evaluate('PeymanyarFunding.projectSummary(1).received')==1334
+  assert not errors,errors
+  print('PASS racing server write reconciled without manual sync')
+  b.close()
+  raise SystemExit(0)
  d.evaluate('db.transactions.push({id:42,amount:1234,project:"آزمایشی"});save()')
  d.wait_for_function("PeymanyarCloud.getBinding()?.revision>=2",timeout=6000);assert row['payload']['transactions']
  m.reload()

@@ -19,6 +19,11 @@
    return out;
   }
   if([base,local,remote].every(Array.isArray)){
+   // Categories are names, not records. Only combine additions, never undo a deletion.
+   if(path==='/categories' && [base,local,remote].every(a=>a.every(x=>typeof x==='string'))
+      && base.every(x=>local.includes(x)&&remote.includes(x))){
+    return [...new Set([...remote,...local])];
+   }
    const keyed=a=>a.every(x=>object(x)&&x.id!==undefined)&&new Set(a.map(x=>String(x.id))).size===a.length;
    if([base,local,remote].every(keyed)){
     const maps=[base,local,remote].map(a=>new Map(a.map(x=>[String(x.id),x]))),out=[];

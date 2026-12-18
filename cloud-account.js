@@ -165,8 +165,16 @@
  if(token!==epoch)throw Error('حساب هنگام ذخیره تغییر کرده است.');cloudOperationStage='ثبت اطلاعات اصلی روی سرور';const {data,error}=await client.rpc('peymanyar_save_personal_snapshot',{expected_user_id:u.id,expected_revision:expected,new_payload:pack.data,new_files:manifest});if(error)throw error;
  if(token!==epoch)return false;
  if(!Number.isSafeInteger(Number(data))||Number(data)!==expected+1)throw Error('سرور شماره نسخهٔ جدید را تأیید نکرد. وضعیت حساب دوباره بررسی می‌شود.');
- const confirmedBinding={userId:u.id,revision:Number(data)};volatileBinding=confirmedBinding;volatileOwner=u.id;let localStateSaved=true;try{localStorage.setItem(BIND,JSON.stringify(confirmedBinding));localStorage.setItem(OWNER,u.id);volatileBinding=null}catch{localStateSaved=false}lastJSON=JSON.stringify(pack.data);const baselineSaved=await writeBaseline(lastJSON);status('سرور ذخیره را تأیید کرد • '+new Date().toLocaleTimeString('fa-IR')+(!localStateSaved?'؛ ثبت وضعیت همگام‌سازی در این مرورگر انجام نشد.':'')+(!baselineSaved?'؛ مبنای همگام‌سازی نیاز به بازسازی دارد.':''));return true
- }catch(e){status(fail(e));return false}finally{busy=false;refresh();drain()}}
+ const confirmedBinding={userId:u.id,revision:Number(data)};volatileBinding=confirmedBinding;volatileOwner=u.id;let localStateSaved=true;try{localStorage.setItem(BIND,JSON.stringify(confirmedBinding));localStorage.setItem(OWNER,u.id);volatileBinding=null}catch{localStateSaved=false}lastJSON=JSON.stringify(pack.data);const baselineSaved=await writeBaseline(lastJSON);
+ if(lastJSON===(window.PeymanyarRecords||localStorage).getItem(STORAGE)){pendingSaveFor=null;retryRace=false}
+ status('سرور ذخیره را تأیید کرد • '+new Date().toLocaleTimeString('fa-IR')+(!localStateSaved?'؛ ثبت وضعیت همگام‌سازی در این مرورگر انجام نشد.':'')+(!baselineSaved?'؛ مبنای همگام‌سازی نیاز به بازسازی دارد.':''));return true
+ }catch(e){
+  // If another device won the write race, re-read once and use normal three-way merge.
+  if(!stopped&&!document.getElementById('cloudFeedback')&&!confirmed&&retryRace&&token===epoch&&/revision_conflict/.test(e?.message||'')){
+   retryRace=false;queued=true;status('ثبت هم‌زمان در دستگاه دیگر شناسایی شد؛ در حال بررسی مجدد…');
+  }else status(fail(e));
+  return false
+ }finally{busy=false;refresh();drain()}}
  async function pull(automatic=false,expectedLocal,expectedUser,checkedRow){if(busy)return false;busy=true;try{const u=await identity(),token=epoch,localBefore=(window.PeymanyarRecords||localStorage).getItem(STORAGE);if(automatic&&((expectedLocal!==undefined&&localBefore!==expectedLocal)||(expectedUser&&u.id!==expectedUser)))throw Error('اطلاعات یا حساب هنگام دریافت تغییر کرد؛ تغییرات محلی حفظ شد.');const row=checkedRow||await remote(u.id);if(!row||!row.revision)throw Error('این حساب هنوز اطلاعاتی در سرور ندارد.');PeymanyarBackup.validate(row.payload);if(emptyRecords(row.payload)&&!emptyRecords(db))throw Error('نسخهٔ حساب خالی است؛ دریافت متوقف شد تا اطلاعات این دستگاه حفظ شود. برای انتقال اطلاعات این دستگاه، دکمهٔ ذخیره در حساب را بزن.');if(!automatic&&!confirm(`نسخهٔ سرور شامل ${fa(row.payload.projects.length)} پروژه و ${fa(row.payload.transactions.length)} تراکنش است. اطلاعات اصلی فعلی این مرورگر جایگزین می‌شود؛ ابتدا پشتیبان کامل گرفته‌ای؟ پیوست‌ها پس از آن جداگانه دریافت می‌شوند.`))return false;
 if(token!==epoch||(window.PeymanyarRecords||localStorage).getItem(STORAGE)!==localBefore)throw Error('هنگام دریافت، اطلاعات محلی تغییر کرد؛ دریافت متوقف شد و تغییراتت حفظ شد.');if(automatic&&editing())return false;
 status('در حال دریافت اطلاعات اصلی از سرور…');
@@ -214,7 +222,7 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
   return local;
  }
  function editing(){return !!document.querySelector('.modal,.voice-fullscreen')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')}
- let queued=false,stopped=false,followup;
+ let pendingSaveFor=null,retryRace=false,queued=false,stopped=false,followup;
  function schedule(delay=80){
   if(stopped)return;
   clearTimeout(timer);
@@ -225,12 +233,20 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
  }
  let checking=false,cloudOperationStage='آماده‌سازی همگام‌سازی';
  async function sync(){
-  if(!user||busy||checking||document.visibilityState==='hidden'||window.PeymanyarAccess?.state?.read===false)return false;
+  if(!user||busy||checking||(document.visibilityState==='hidden'&&pendingSaveFor!==user.id)||window.PeymanyarAccess?.state?.read===false)return false;
   checking=true;try{
    cloudOperationStage='دریافت وضعیت حساب از سرور';
    const id=user.id,token=epoch,binding=getBinding(),row=await remote(id);
    if(token!==epoch||busy)return false;
    cloudOperationStage='خواندن اطلاعات و مبنای محلی';const baseline=await readBaseline(),local=(window.PeymanyarRecords||localStorage).getItem(STORAGE);if(token!==epoch||busy)return false;
+   // A pending save can finish after a tab switch. Defer applying remote changes
+   // to the foreground, where the user can see the result and any conflicts.
+   if(document.visibilityState==='hidden'){
+    if(pendingSaveFor!==id)return false;
+    pendingSaveFor=null;
+    if(local!==JSON.stringify(db))return false;
+    if(row&&(binding?.userId!==id||Number(binding.revision)!==Number(row.revision)))return false;
+   }
    if(binding?.userId!==id){
     const empty=['projects','people','transactions','contracts','daily','documents'].every(k=>Array.isArray(db[k])&&db[k].length===0);
     const owner=localStorage.getItem(OWNER)||volatileOwner;
@@ -267,7 +283,7 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
    }
    if(Number(row?.revision||0)!==Number(binding.revision))throw Error('revision_conflict');
    if(local!==baseline)return await push(false,false,{id,token,row});
-   status('همگام‌سازی فعال • آخرین بررسی '+new Date().toLocaleTimeString('fa-IR'));return true;
+   pendingSaveFor=null;retryRace=false;status('همگام‌سازی فعال • آخرین بررسی '+new Date().toLocaleTimeString('fa-IR'));return true;
   }catch(e){status(e?.name==='QuotaExceededError'?'خطای ظرفیت در مرحلهٔ «'+cloudOperationStage+'» رخ داد؛ '+(e.message||'جزئیات مرحله در دسترس نیست')+'؛ هیچ اقدامی برای پاک‌کردن اطلاعات انجام نشد.':fail(e));return false}finally{checking=false;refresh();drain();window.peymanyarInitialSyncDone?.()}
  }
  async function mergeRemote(row,local,baseline,id,token){
@@ -330,9 +346,15 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
  const oldSettings=settings;settings=function(){return oldSettings().replace('ذخیرهٔ مرکزی و ورود کاربران هنوز فعال نیست.','برای ذخیرهٔ مرکزی از بخش حساب همین صفحه استفاده کن؛ اشتراک دفتر بین همکاران هنوز فعال نیست.').replace('<main class="phone-content">','<main class="phone-content">'+card())};
  const oldDashboard=dashboard;dashboard=function(){return oldDashboard().replace(/<div class="card" style="margin-bottom:14px"><strong>حفظ اطلاعات و انتقال به گوشی<\/strong>[\s\S]*?<\/div>/,'').replace('<div class="phone-head-actions">','<div class="phone-head-actions"><button type="button" class="cloud-login-button" data-cloud-login onclick="'+(user?'openCloudAccountMenu()':'openCloudLogin()')+'">'+accountLabel()+'</button>').replace('<main class="phone-content">','<main class="phone-content">'+(user?'<p id="cloudBadge" class="cloud-sync-note" role="status">'+esc(note)+'</p>':''))};
 
- const oldSave=save;save=function(){oldSave();if(user){status('روی دستگاه ذخیره شد؛ در انتظار همگام‌سازی…');schedule()}};
+ const oldSave=save;save=function(){oldSave();if(user){pendingSaveFor=user.id;retryRace=true;status('روی دستگاه ذخیره شد؛ در انتظار همگام‌سازی…');schedule()}};
  const interval=setInterval(sync,10000);
- window.addEventListener('pageshow',sync);window.addEventListener('online',sync);window.addEventListener('focus',sync);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+ window.addEventListener('pageshow',sync);window.addEventListener('online',sync);window.addEventListener('focus',sync);document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')sync();
+  else if(pendingSaveFor&&user?.id===pendingSaveFor&&!stopped){
+   clearTimeout(timer);
+   if(busy||checking)queued=true;else sync();
+  }
+ });
  window.PeymanyarCloud={push,pull:()=>pull(false),sync,boot,getBinding,card,client,stop:()=>{stopped=true;clearInterval(interval);clearTimeout(timer);clearTimeout(followup)}};
  if(client){client.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED','PASSWORD_RECOVERY'].includes(event)){sessionUI(session);if(event==='SIGNED_IN')setTimeout(boot,0)}else if(event==='SIGNED_OUT'){sessionUI(null);status('از حساب خارج شده‌ای؛ اطلاعات محلی همچنان در مرورگر است.');refresh()}});boot()}else{authPhase='signed-out';render();window.peymanyarInitialSyncDone?.()}
  if(new URLSearchParams(location.search).get('settings')==='1')setTimeout(()=>{go('settings');document.getElementById('cloudAccount')?.scrollIntoView?.({block:'start'})},0);
