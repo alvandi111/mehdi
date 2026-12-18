@@ -9,7 +9,7 @@
  const client=window.PeymanyarSupabase?.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'peymanyar-auth'}});
  let user=null,busy=false,note='ورود حساب برای ذخیرهٔ مرکزی',timer=null,lastJSON='',epoch=0,authPhase='loading',booting=null,volatileBinding=null,volatileOwner=null;
  const getBinding=()=>{if(user&&volatileBinding?.userId===user.id)return volatileBinding;try{return JSON.parse(localStorage.getItem(BIND)||'null')||volatileBinding}catch{return volatileBinding}};
- const fail=e=>{const m=e?.message||String(e);return /sync_conflict/.test(m)?'یک مورد در دو دستگاه متفاوت ویرایش شده است؛ هیچ نسخه‌ای حذف نشد. پیش از ادامه، اختلاف این مورد باید بررسی شود.':/revision_conflict/.test(m)?'نسخهٔ سرور در دستگاه دیگری تغییر کرده است. ابتدا پشتیبان کامل بگیر، سپس نسخهٔ سرور را بررسی و بازگردانی کن.':/schema cache|does not exist|PGRST202|PGRST205/.test(m)?'راه‌اندازی دیتابیس هنوز تکمیل نشده است؛ فایل SQL اتصال باید در Supabase اجرا شود.':/Failed to fetch|network|fetch/i.test(m)?'ارتباط با سرور برقرار نشد. اطلاعات در این مرورگر محفوظ است؛ دوباره تلاش کن.':/email.*rate|rate.*limit/i.test(m)?'محدودیت ارسال ایمیل؛ کمی بعد دوباره تلاش کن.':m};
+ const fail=e=>{const m=e?.message||String(e);if(noContent(e))return 'مرحلهٔ «'+cloudOperationStage+'» پاسخ خالی داشت. همگام‌سازی تأیید نشد.';return /sync_conflict/.test(m)?'یک مورد در دو دستگاه متفاوت ویرایش شده است؛ هیچ نسخه‌ای حذف نشد. پیش از ادامه، اختلاف این مورد باید بررسی شود.':/revision_conflict/.test(m)?'نسخهٔ سرور در دستگاه دیگری تغییر کرده است. ابتدا پشتیبان کامل بگیر، سپس نسخهٔ سرور را بررسی و بازگردانی کن.':/schema cache|does not exist|PGRST202|PGRST205/.test(m)?'راه‌اندازی دیتابیس هنوز تکمیل نشده است؛ فایل SQL اتصال باید در Supabase اجرا شود.':/Failed to fetch|network|fetch/i.test(m)?'ارتباط با سرور برقرار نشد. اطلاعات در این مرورگر محفوظ است؛ دوباره تلاش کن.':/email.*rate|rate.*limit/i.test(m)?'محدودیت ارسال ایمیل؛ کمی بعد دوباره تلاش کن.':m};
  function status(text){note=text;statusSequence++;updateCloudFeedback(text);document.querySelectorAll('#cloudStatus,#cloudLoginStatus,#cloudAccountStatus').forEach(el=>el.textContent=text);const badge=document.getElementById('cloudBadge');if(badge)badge.textContent=text}
 
  let feedbackTicket=null,feedbackBusy=false,statusSequence=0;
@@ -72,9 +72,50 @@
  window.openCloudOTPSetup=async function(){try{const r=await fetch('./supabase/email-otp.html');if(!r.ok)throw Error('قالب ایمیل دریافت نشد');const html=await r.text();document.getElementById('cloudOTPSetup')?.remove();document.body.insertAdjacentHTML('beforeend',`<div class="modal" id="cloudOTPSetup"><div class="dialog cloud-login-dialog"><div class="dialog-head"><h2>راه‌اندازی ارسال کد ایمیل</h2><button class="close" onclick="document.getElementById('cloudOTPSetup').remove()">×</button></div><p>مالک برنامه ابتدا SMTP اختصاصی و سهمیهٔ ایمیل را در Authentication ← Email تنظیم کند؛ سپس این قالب را ذخیره کند. در Supabase، بخش Authentication ← Email Templates، متن قالب Confirm Signup، Reset Password و Magic Link را با این کد جایگزین و ذخیره کن. کاربران این تنظیم را انجام نمی‌دهند.</p><a class="btn" href="https://supabase.com/dashboard/project/egmvpbrqmbbwhkbyvahp/auth/templates" target="_blank" rel="noopener">باز کردن قالب‌های ایمیل</a><textarea id="cloudOTPTemplate" readonly dir="ltr" style="width:100%;height:180px">${esc(html)}</textarea><button class="btn" onclick="copyCloudOTPTemplate()">کپی قالب</button></div></div>`)}catch(e){authNote(fail(e))}};
  window.copyCloudOTPTemplate=async function(){const field=document.getElementById('cloudOTPTemplate');try{await navigator.clipboard.writeText(field.value);toast('قالب کپی شد')}catch{field.focus();field.select();toast('متن انتخاب شد؛ Copy را بزن')}};
 
- async function identity(){if(!client)throw Error('کتابخانهٔ اتصال در دسترس نیست');const {data,error}=await client.auth.getUser();if(error||!data.user)throw error||Error('ابتدا وارد حساب شو');if(user?.id!==data.user.id)epoch++;user=data.user;return data.user}
- async function remote(id){const {data,error}=await client.from('peymanyar_personal_snapshots').select('revision,payload,files,updated_at').eq('user_id',id).maybeSingle();if(error)throw error;return data}
- async function hash(blob){const bytes=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsArrayBuffer(blob)});return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+ async function identity(){cloudOperationStage='تأیید حساب';if(!client)throw Error('کتابخانهٔ اتصال در دسترس نیست');const {data,error}=await client.auth.getUser();if(error||!data.user)throw error||Error('ابتدا وارد حساب شو');if(user?.id!==data.user.id)epoch++;user=data.user;return data.user}
+ async function remote(id){cloudOperationStage='خواندن اطلاعات حساب';const {data,error}=await client.from('peymanyar_personal_snapshots').select('revision,payload,files,updated_at').eq('user_id',id).maybeSingle();if(error)throw error;return data}
+ function readBytes(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(reader.error);
+   reader.onabort=()=>reject(Error('خواندن فایل متوقف شد'));
+   reader.readAsArrayBuffer(blob);
+  });
+ }
+ async function digest(bytes){
+  const value=await crypto.subtle.digest('SHA-256',bytes);
+  return [...new Uint8Array(value)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ async function hash(blob){return digest(await readBytes(blob))}
+ const noContent=e=>/no content provided/i.test(e?.message||String(e));
+ async function uploadBytes(path,bytes,type,token){
+  const store=client.storage.from(BUCKET);
+  const options={contentType:type||'application/octet-stream',upsert:false};
+  // Send exactly the bytes used for hashing, not a file handle backed by IndexedDB.
+  for(let attempt=0;attempt<2;attempt++){
+   if(token!==epoch)throw Error('حساب هنگام ارسال تغییر کرد');
+   const body=attempt?new File([bytes],'attachment.bin',{type:options.contentType}):bytes;
+   try{
+    const {error}=await store.upload(path,body,options);
+    if(error)throw error;
+    return;
+   }catch(e){
+    if(!attempt&&noContent(e))continue;
+    if(/already exists|Duplicate|409/i.test(e?.message||'')||Number(e?.statusCode)===409){
+     const result=await store.download(path);
+     if(!result.error&&result.data?.size===bytes.byteLength&&path.endsWith('/'+await hash(result.data)))return;
+     throw Error('محتوای فایل موجود روی سرور تأیید نشد');
+    }
+    throw e;
+   }
+  }
+ }
+ function hasReference(value,id){
+  if(value===null||value===undefined)return false;
+  if(typeof value!=='object')return String(value)===String(id);
+  return Object.values(value).some(v=>hasReference(v,id));
+ }
  function blobOf(r){return new Blob([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))],{type:r.type||'application/octet-stream'})}
  function encode(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})}
  const recordCollections=['projects','people','transactions','contracts','daily','documents'];
@@ -90,11 +131,41 @@
  expected=Number(existing?.revision||0);
 }else if(Number(existing?.revision||0)!==expected)throw Error('revision_conflict');if(confirmed&&!replaceRemote&&!binding&&!seedEmpty&&!confirm('اطلاعات و فایل‌های این مرورگر به حساب خودت در Supabase منتقل شود؟'))return false;
  status('در حال ذخیرهٔ اطلاعات و فایل‌ها…');const remoteFiles=replaceRemote?[]:(existing?.files||[]).filter(f=>typeof f.path==='string'&&f.path.startsWith(u.id+'/'));
- const pack=await PeymanyarBackup.pack({rawBlobs:true,remoteFiles});if(pack.missingFiles.length)throw Error('این فایل‌ها در مرورگر پیدا نشدند؛ انتقال کامل انجام نشد: '+pack.missingFiles.join('، '));const manifest=[],known=new Set((existing?.files||[]).map(r=>r.path));for(const r of pack.files){const blob=r.blob||blobOf(r),path=u.id+'/'+await hash(blob);if(blob.size>52428800)throw Error('اندازهٔ فایل بیش از ۵۰ مگابایت است: '+r.name);if(!known.has(path)){const {error}=await client.storage.from(BUCKET).upload(path,blob,{contentType:r.type||'application/octet-stream',upsert:false});if(error&&!/already exists|Duplicate|409/i.test(error.message||''))throw error;known.add(path)}manifest.push({id:r.id,name:r.name,type:r.type,path})}
+ const pack=await PeymanyarBackup.pack({rawBlobs:true,remoteFiles});if(pack.missingFiles.length)throw Error('این فایل‌ها در مرورگر پیدا نشدند؛ انتقال کامل انجام نشد: '+pack.missingFiles.join('، '));const manifest=[],known=new Set((existing?.files||[]).map(r=>r.path));
+ for(const r of pack.files){
+  const name=String(r.name||r.id).slice(0,100);
+  const blob=r.blob||blobOf(r);
+  cloudOperationStage='خواندن پیوست «'+name+'»';
+  if(blob.size===0){
+   // An empty local copy must never replace a remote attachment.
+   if(remoteFiles.some(f=>String(f.id)===String(r.id)))continue;
+   if(!hasReference(pack.data,r.id))continue;
+   throw Error('پیوست «'+name+'» خالی است. اصل فایل را دوباره پیوست کن. ذخیره در حساب تأیید نشد.');
+  }
+  if(blob.size>52428800)throw Error('اندازهٔ فایل بیش از ۵۰ مگابایت است: '+name);
+  let path;
+  try{
+   const bytes=await readBytes(blob);
+   if(!bytes?.byteLength||bytes.byteLength!==blob.size)throw Error('فایل کامل خوانده نشد');
+   path=u.id+'/'+await digest(bytes);
+   if(!known.has(path)){
+    cloudOperationStage='ارسال پیوست «'+name+'»';
+    await uploadBytes(path,bytes,r.type||blob.type,token);
+    known.add(path);
+   }
+  }catch(e){
+   const reason=noContent(e)?'سرور محتوای فایل را دریافت نکرد. اصل فایل را بررسی کن.':fail(e);
+   throw Error(cloudOperationStage+' ناموفق بود. '+reason);
+  }
+  manifest.push({id:r.id,name:r.name,type:r.type,path});
+ }
  // A second device may have the records before it has downloaded every attachment.
  const present=new Set(manifest.map(f=>String(f.id)));
  for(const f of remoteFiles)if(!present.has(String(f.id)))manifest.push(f);
- if(token!==epoch)throw Error('حساب هنگام ذخیره تغییر کرده است.');const {data,error}=await client.rpc('peymanyar_save_personal_snapshot',{expected_user_id:u.id,expected_revision:expected,new_payload:pack.data,new_files:manifest});if(error)throw error;if(token!==epoch)return false;const confirmedBinding={userId:u.id,revision:Number(data)};volatileBinding=confirmedBinding;volatileOwner=u.id;let localStateSaved=true;try{localStorage.setItem(BIND,JSON.stringify(confirmedBinding));localStorage.setItem(OWNER,u.id);volatileBinding=null}catch{localStateSaved=false}lastJSON=JSON.stringify(pack.data);const baselineSaved=await writeBaseline(lastJSON);status('سرور ذخیره را تأیید کرد • '+new Date().toLocaleTimeString('fa-IR')+(!localStateSaved?'؛ ثبت وضعیت همگام‌سازی در این مرورگر انجام نشد.':'')+(!baselineSaved?'؛ مبنای همگام‌سازی نیاز به بازسازی دارد.':''));return true
+ if(token!==epoch)throw Error('حساب هنگام ذخیره تغییر کرده است.');cloudOperationStage='ثبت اطلاعات اصلی روی سرور';const {data,error}=await client.rpc('peymanyar_save_personal_snapshot',{expected_user_id:u.id,expected_revision:expected,new_payload:pack.data,new_files:manifest});if(error)throw error;
+ if(token!==epoch)return false;
+ if(!Number.isSafeInteger(Number(data))||Number(data)!==expected+1)throw Error('سرور شماره نسخهٔ جدید را تأیید نکرد. وضعیت حساب دوباره بررسی می‌شود.');
+ const confirmedBinding={userId:u.id,revision:Number(data)};volatileBinding=confirmedBinding;volatileOwner=u.id;let localStateSaved=true;try{localStorage.setItem(BIND,JSON.stringify(confirmedBinding));localStorage.setItem(OWNER,u.id);volatileBinding=null}catch{localStateSaved=false}lastJSON=JSON.stringify(pack.data);const baselineSaved=await writeBaseline(lastJSON);status('سرور ذخیره را تأیید کرد • '+new Date().toLocaleTimeString('fa-IR')+(!localStateSaved?'؛ ثبت وضعیت همگام‌سازی در این مرورگر انجام نشد.':'')+(!baselineSaved?'؛ مبنای همگام‌سازی نیاز به بازسازی دارد.':''));return true
  }catch(e){status(fail(e));return false}finally{busy=false;refresh();drain()}}
  async function pull(automatic=false,expectedLocal,expectedUser,checkedRow){if(busy)return false;busy=true;try{const u=await identity(),token=epoch,localBefore=(window.PeymanyarRecords||localStorage).getItem(STORAGE);if(automatic&&((expectedLocal!==undefined&&localBefore!==expectedLocal)||(expectedUser&&u.id!==expectedUser)))throw Error('اطلاعات یا حساب هنگام دریافت تغییر کرد؛ تغییرات محلی حفظ شد.');const row=checkedRow||await remote(u.id);if(!row||!row.revision)throw Error('این حساب هنوز اطلاعاتی در سرور ندارد.');PeymanyarBackup.validate(row.payload);if(emptyRecords(row.payload)&&!emptyRecords(db))throw Error('نسخهٔ حساب خالی است؛ دریافت متوقف شد تا اطلاعات این دستگاه حفظ شود. برای انتقال اطلاعات این دستگاه، دکمهٔ ذخیره در حساب را بزن.');if(!automatic&&!confirm(`نسخهٔ سرور شامل ${fa(row.payload.projects.length)} پروژه و ${fa(row.payload.transactions.length)} تراکنش است. اطلاعات اصلی فعلی این مرورگر جایگزین می‌شود؛ ابتدا پشتیبان کامل گرفته‌ای؟ پیوست‌ها پس از آن جداگانه دریافت می‌شوند.`))return false;
 if(token!==epoch||(window.PeymanyarRecords||localStorage).getItem(STORAGE)!==localBefore)throw Error('هنگام دریافت، اطلاعات محلی تغییر کرد؛ دریافت متوقف شد و تغییراتت حفظ شد.');if(automatic&&editing())return false;
@@ -221,7 +292,7 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
     if(typeof r.path!=='string'||!r.path.startsWith(id+'/'))throw Error('مسیر فایل حساب معتبر نیست.');
     const old=files.get(String(r.id));
     if(old&&id+'/'+await hash(blobOf(old))===r.path)continue;
-    const {data,error}=await client.storage.from(BUCKET).download(r.path);if(error)throw error;
+    cloudOperationStage='دریافت پیوست «'+String(r.name||r.id).slice(0,100)+'»';const {data,error}=await client.storage.from(BUCKET).download(r.path);if(error)throw error;
     const encoded=await encode(data);
     if(old){
      const recoveryId=String(r.id)+'_remote_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
