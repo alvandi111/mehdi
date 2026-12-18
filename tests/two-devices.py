@@ -9,7 +9,7 @@ localStorage.setItem('peymanyar-auth',JSON.stringify({user:testUser}));
 window.PeymanyarSupabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session:{user:testUser}}}),getUser:async()=>({data:{user:testUser}}),onAuthStateChange(){}},
  from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>{await new Promise(r=>setTimeout(r,window.testReadDelay||0));return {data:await readTest()}}}),
- rpc:async(name,args)=>name==='peymanyar_access'?{data:{read:true,write:true,status:'active'}}:(window.savingTest=true,await new Promise(resolve=>setTimeout(resolve,window.testDelay||0)),window.savingTest=false,writeTest(args))
+ rpc:async(name,args)=>name==='peymanyar_access'?{data:{read:true,write:true,status:'active'}}:name==='peymanyar_patch_ledger'?{error:{code:'PGRST202'}}:(window.savingTest=true,await new Promise(resolve=>setTimeout(resolve,window.testDelay||0)),window.savingTest=false,writeTest(args))
 })};
 """
 row=None

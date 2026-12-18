@@ -37,6 +37,7 @@
   function commit(raw){
    localStorage.setItem(key,raw);
    cache={key,raw,text};
+   window.PeymanyarLocalCheckpoint?.checkpoint(key,text);
   }
   if(!compressed&&text.length<limit){
    try{return commit(text)}catch(e){if(e.name!=='QuotaExceededError'&&e.code!==22)throw e}
