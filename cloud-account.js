@@ -259,10 +259,15 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
    cloudOperationStage='خواندن اطلاعات و مبنای محلی';const baseline=await readBaseline();
    const current=()=>(window.PeymanyarRecords||localStorage).getItem(STORAGE);
    let local=current();
+   // JSONB can reorder object keys. Never reorder ledger arrays.
+   const dirty=()=>local!==baseline&&(!local||!baseline||canonical(JSON.parse(local))!==canonical(JSON.parse(baseline)));
    if(token!==epoch||busy)return false;
    if(bound&&row){
     const changed=Number(row.revision)!==Number(binding.revision);
-    if(changed||!baseline||(local!==baseline&&columns==='revision')){
+    if(changed&&editing()&&Number(row.revision)>Number(binding.revision)){
+     status('تغییرات دستگاه دیگر پس از پایان ویرایش دریافت می‌شود.');return false;
+    }
+    if(changed||!baseline||(columns==='revision'&&dirty())){
      // Use the newly fetched revision too, in case another writer just committed.
      row=await remote(id);
      if(token!==epoch||busy)return false;
@@ -307,12 +312,12 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
    }
    lastJSON=baseline;
    if(Number(row?.revision||0)>Number(binding.revision)){
-    if(local!==baseline)return await mergeRemote(row,local,baseline,id,token);
+    if(dirty())return await mergeRemote(row,local,baseline,id,token);
     if(editing()){status('تغییرات دستگاه دیگر آمادهٔ دریافت است؛ پس از پایان ویرایش دریافت می‌شود.');return false}
     return await pull(true,local,id,row);
    }
    if(Number(row?.revision||0)!==Number(binding.revision))throw Error('revision_conflict');
-   if(local!==baseline)return await push(false,false,{id,token,row,baseline});
+   if(dirty())return await push(false,false,{id,token,row,baseline});
    pendingSaveFor=null;retryRace=false;status('همگام‌سازی فعال • آخرین بررسی '+new Date().toLocaleTimeString('fa-IR'));return true;
   }catch(e){status(e?.name==='QuotaExceededError'?'خطای ظرفیت در مرحلهٔ «'+cloudOperationStage+'» رخ داد؛ '+(e.message||'جزئیات مرحله در دسترس نیست')+'؛ هیچ اقدامی برای پاک‌کردن اطلاعات انجام نشد.':fail(e));return false}finally{checking=false;refresh();drain();window.peymanyarInitialSyncDone?.()}
  }
@@ -377,9 +382,15 @@ status(failed.length?'اطلاعات اصلی دریافت شد؛ '+fa(downloade
  const oldDashboard=dashboard;dashboard=function(){return oldDashboard().replace(/<div class="card" style="margin-bottom:14px"><strong>حفظ اطلاعات و انتقال به گوشی<\/strong>[\s\S]*?<\/div>/,'').replace('<div class="phone-head-actions">','<div class="phone-head-actions"><button type="button" class="cloud-login-button" data-cloud-login onclick="'+(user?'openCloudAccountMenu()':'openCloudLogin()')+'">'+accountLabel()+'</button>').replace('<main class="phone-content">','<main class="phone-content">'+(user?'<p id="cloudBadge" class="cloud-sync-note" role="status">'+esc(note)+'</p>':''))};
 
  const oldSave=save;save=function(){oldSave();if(user){pendingSaveFor=user.id;retryRace=true;status('روی دستگاه ذخیره شد؛ در انتظار همگام‌سازی…');schedule()}};
- const interval=setInterval(sync,10000);
- window.addEventListener('pageshow',sync);window.addEventListener('online',sync);window.addEventListener('focus',sync);document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible')sync();
+ // Coalesce focus + visibility events. Explicit refresh, saves and reconnect stay immediate.
+ let lastWake=-Infinity;
+ function wake(){
+  if(stopped||document.hidden||Date.now()-lastWake<1500)return;
+  lastWake=Date.now();sync();
+ }
+ const interval=setInterval(()=>{if(!document.hidden&&(pendingSaveFor||!editing()))wake()},30000);
+ window.addEventListener('pageshow',sync);window.addEventListener('online',sync);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')wake();
   else if(pendingSaveFor&&user?.id===pendingSaveFor&&!stopped){
    clearTimeout(timer);
    if(busy||checking)queued=true;else sync();

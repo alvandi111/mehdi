@@ -57,5 +57,11 @@ window.fetch=async function(input,init={}){let u;try{u=new URL(typeof input==='s
  return nativeFetch(endpoint+u.pathname,{...init,headers:{...init.headers,Authorization:'Bearer '+data.session.access_token},redirect:'error'});
 };
 window.PeymanyarAccess={refresh,get state(){enforceExpiry();return state},rpc};
-if(client){refresh();setInterval(()=>{if(!document.hidden)refresh()},45000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})}else apply();
+// The access RPC also writes last_seen. Avoid repeating it on every tab switch.
+function checkAccess(){
+ if(document.hidden)return;
+ enforceExpiry();
+ if(!state?.read||!state.write||Date.now()-lastChecked>=180000)refresh();
+}
+if(client){refresh();setInterval(checkAccess,180000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',checkAccess)}else apply();
 })();
