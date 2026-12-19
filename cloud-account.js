@@ -91,25 +91,37 @@
  const noContent=e=>/no content provided/i.test(e?.message||String(e));
  async function uploadBytes(path,bytes,type,token){
   const store=client.storage.from(BUCKET);
-  const options={contentType:type||'application/octet-stream',upsert:false};
-  // Send exactly the bytes used for hashing, not a file handle backed by IndexedDB.
-  for(let attempt=0;attempt<2;attempt++){
+  const contentType=type||'application/octet-stream';
+  const options={contentType,upsert:false};
+  const source=bytes instanceof ArrayBuffer?new Uint8Array(bytes):new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(!source.byteLength)throw Error('فایل پیوست خالی است و ارسال نشد.');
+  // Use fresh Blob/FormData bodies for every attempt. Safari can send a detached
+  // ArrayBuffer from IndexedDB as an empty request body in some storage uploads.
+  const bodies=[
+   ()=>new Blob([source.slice()],{type:contentType}),
+   ()=>{const form=new FormData();form.append('cacheControl','3600');form.append('',new Blob([source.slice()],{type:contentType}));return form},
+   ()=>new File([source.slice()],'attachment.bin',{type:contentType})
+  ];
+  let lastError=null;
+  for(let attempt=0;attempt<bodies.length;attempt++){
    if(token!==epoch)throw Error('حساب هنگام ارسال تغییر کرد');
-   const body=attempt?new File([bytes],'attachment.bin',{type:options.contentType}):bytes;
    try{
+    const body=bodies[attempt]();
     const {error}=await store.upload(path,body,options);
     if(error)throw error;
     return;
    }catch(e){
-    if(!attempt&&noContent(e))continue;
+    lastError=e;
     if(/already exists|Duplicate|409/i.test(e?.message||'')||Number(e?.statusCode)===409){
      const result=await store.download(path);
-     if(!result.error&&result.data?.size===bytes.byteLength&&path.endsWith('/'+await hash(result.data)))return;
-     throw Error('محتوای فایل موجود روی سرور تأیید نشد');
+     if(!result.error&&result.data?.size===source.byteLength&&path.endsWith('/'+await hash(result.data)))return;
+     throw Error('محتوای فایل موجود روی سرور تأیید نشد؛ اطلاعات محلی حفظ شده است.');
     }
-    throw e;
+    if(!noContent(e)||attempt===bodies.length-1)break;
    }
   }
+  if(noContent(lastError))throw Error('سرور پس از سه روش ارسال، محتوای پیوست را دریافت نکرد. اطلاعات محلی حفظ شده است؛ ذخیرهٔ حساب تأیید نشد.');
+  throw lastError||Error('ارسال پیوست ناموفق بود.');
  }
  function hasReference(value,id){
   if(value===null||value===undefined)return false;
