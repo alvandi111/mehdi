@@ -33,10 +33,20 @@ async function ledgerPdf(doc,table){
   }
   return lines;
  }
- let y;
+ let y,numbers;
+ function number(v,x,mid,width,size){
+  const t=v.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/٬/g,',').replace(/٫/g,'.').replace(/−/g,'-').replace(/[\s\u200e\u200f\u061c]/g,'');
+  if(!/^-?[0-9][0-9,.]*$/.test(t))return false;
+  const units=[...t].reduce((n,ch)=>n+(',.'.includes(ch)?.278:ch==='-'?.333:.556),0);
+  const pt=Math.min(size,(width-18)*841.89/W/units);
+  const left=x*841.89/W-units*pt/2, bottom=595.28*(1-mid/H)-pt*.345;
+  numbers+='\nBT /F '+pt.toFixed(3)+' Tf 0.04 0.17 0.15 rg '+left.toFixed(2)+' '+bottom.toFixed(2)+' Td ('+t+') Tj ET';
+  return true;
+ }
  const title=doc.querySelector('h1')?.textContent||doc.title;
  const info=doc.querySelector('h1 + p')?.textContent||'';
  function start(){
+  numbers='';
   c.fillStyle='white';c.fillRect(0,0,W,H);
   label(title,W/2,31,1040,21,true);
   label(info,W/2,59,1040,14);
@@ -44,12 +54,23 @@ async function ledgerPdf(doc,table){
  }
  function draw(cols,count,kind){
   const h=12+count*23,head=kind==='head',total=kind==='total';
+  if(total){
+   for(const i of [5,6]){
+    const x=i===5?W*.75:W*.25;
+    c.fillStyle='#dcefe7';c.fillRect(x-269,y,538,h);
+    label(i===5?'جمع دریافتی (تومان)':'جمع پرداختی (تومان)',x+145,y+h/2,215,15,true);
+    const v=cols[i][0]||'';
+    if(!number(v,x-114,y+h/2,300,14))label(v,x-114,y+h/2,280,16,true);
+   }
+   y+=h;return;
+  }
   let x=W-14;
   for(let i=0;i<8;i++){
    const w=widths[i];x-=w;
    c.fillStyle=head?green:total?'#dcefe7':kind?'#f2f7f5':'white';
    c.fillRect(x,y,w,h);c.strokeStyle='#b8cec6';c.lineWidth=.65;c.strokeRect(x,y,w,h);
    const lines=cols[i],amount=i===5||i===6;
+   if(!head&&amount&&lines.length&&number(lines[0],x+w/2,y+h/2,w,12))continue;
    lines.forEach((v,j)=>label(v,x+w/2,y+h/2+(j-(lines.length-1)/2)*23,w-10,
     head?14:amount?16:14,head||total||amount,head?'white':ink,!head&&(amount||i===1)));
   }
@@ -59,7 +80,7 @@ async function ledgerPdf(doc,table){
   label('پیمان‌یار   •   صفحه '+(pages.length+1).toLocaleString('fa-IR'),W/2,771,500,13);
   const img=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.97));
   if(!img||img.type!=='image/jpeg')throw Error('ساخت صفحه ممکن نشد. از چاپ استفاده کن.');
-  pages.push(img);
+  pages.push({img,numbers});
  }
  try{
   start();
@@ -91,9 +112,11 @@ function packPages(images,width,height){
  add('%PDF-1.4\n');
  obj(1,'/Type /Catalog /Pages 2 0 R');
  obj(2,'/Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+']');
- images.forEach((img,i)=>{
-  const id=3+i*3,cmd='q 841.89 0 0 595.28 0 0 cm /Im Do Q';
-  obj(id,'/Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R');
+ const fontId=3+images.length*3;
+ obj(fontId,'/Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold');
+ images.forEach(({img,numbers},i)=>{
+  const id=3+i*3,cmd='q 841.89 0 0 595.28 0 0 cm /Im Do Q'+numbers;
+  obj(id,'/Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /Font << /F '+fontId+' 0 R >> /XObject << /Im '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R');
   obj(id+1,'/Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+img.size,img);
   obj(id+2,'/Length '+cmd.length,cmd);
  });
@@ -109,8 +132,9 @@ window.PeymanyarPdfExport=async function(source,landscape=false){
  parsed.querySelectorAll('*').forEach(n=>{for(const a of [...n.attributes])if(/^on/i.test(a.name)||(/^(href|src)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))n.removeAttribute(a.name)});
  const table=parsed.querySelector('table');
  if(table?.tHead?.rows[0]?.cells.length===8 && table.tBodies.length && table.tFoot &&
-    table.tHead.textContent.includes('دریافتی') && table.tHead.textContent.includes('پرداختی') &&
+    (table.hasAttribute?.('data-ledger') || table.tHead.textContent.includes('دریافتی') && table.tHead.textContent.includes('پرداختی')) &&
     [...table.rows].every(r=>r.cells.length===8))return ledgerPdf(parsed,table);
+ if(table?.hasAttribute('data-ledger')||table?.tHead?.textContent.includes('وضعیت سند')&&table.tHead.textContent.includes('دریافتی'))throw Error('ساختار گزارش مالی تغییر کرده است. برای خروجی از چاپ استفاده کن.');
  const style=parsed.createElement('style');style.textContent='html{width:100%;overflow:visible!important;background:white;-webkit-text-size-adjust:100%}body{box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:16px!important;background:white;color:#17362f}table{max-width:100%;table-layout:auto}td,th{overflow-wrap:anywhere}tr,img{break-inside:avoid}';
  parsed.head.append(style);
  const frame=document.createElement('iframe');frame.setAttribute('aria-hidden','true');frame.setAttribute('sandbox','allow-same-origin allow-scripts');frame.style.cssText='position:fixed;left:-100000px;top:0;width:'+(landscape?1123:794)+'px;height:900px;border:0;pointer-events:none';
