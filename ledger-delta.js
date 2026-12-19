@@ -17,15 +17,10 @@
   return {fields,edits,removed:Object.keys(base).filter(k=>!Object.hasOwn(next,k))};
  }
  async function send(client,args,baseline,files){
-  if(!unavailable&&baseline&&args.expected_revision>0){
-   const patch=diff(JSON.parse(baseline),args.new_payload);
-   const manifest=JSON.stringify(files)===JSON.stringify(args.new_files)?null:args.new_files;
-   if(JSON.stringify(patch).length<JSON.stringify(args.new_payload).length){
-    const result=await client.rpc('peymanyar_patch_ledger',{expected_user_id:args.expected_user_id,expected_revision:args.expected_revision,patch,new_files:manifest});
-    if(result.error?.code!=='PGRST202')return result;
-    unavailable=true;
-   }
-  }
+  // The patch RPC can reject a valid local baseline with invalid_patch_base.
+  // Until its server-side base contract is reconciled, use the established
+  // revision-checked full-snapshot RPC. It still refuses stale revisions and
+  // never overwrites a newer server snapshot.
   return client.rpc('peymanyar_save_personal_snapshot',args);
  }
  window.PeymanyarDelta={diff,send};
